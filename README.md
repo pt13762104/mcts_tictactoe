@@ -6,7 +6,7 @@ A n^2-game MCTS engine
 Input format:
 
 ```
-n <moves count>
+time <moves count>
 <moves>
 ```
 
