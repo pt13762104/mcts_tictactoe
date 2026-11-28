@@ -1,16 +1,16 @@
 # mcts_tictactoe
 A n^2-game MCTS engine
 ## Build instructions
-`g++ <or another C++17:compiler> -O3 mcts_tictactoe.cpp -o mcts_tictactoe`
+`g++ <or another C++17 compiler> -O3 mcts_tictactoe.cpp -o mcts_tictactoe`
 ## Usage
 Input format:
 
 ```
-n m
+n <moves count>
 <moves>
 ```
 
-Moves are assumed to interleave between the first and the second player.
+Moves are assumed to interleave between the first and the second player and is 0-indexed.
 
 ## Old information
 
