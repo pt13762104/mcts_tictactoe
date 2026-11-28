@@ -203,9 +203,9 @@ tuple<int, int, int> max_uctpos(int board_id)
 }
 tuple<int, int, int> bestmove(int board)
 {
-  pair<pair<int, double>, tuple<int, int, int>> res = {{-1, -1}, {}};
+  pair<double, tuple<int, int, int>> res = {-1, {}};
   for (auto &[i, u, v] : adj[board])
-    res = max(res, {{nodes_vals[i].second, (double)1 - nodes_vals[i].first / nodes_vals[i].second}, {i, u, v}});
+    res = max(res, {(nodes_vals[i].second - nodes_vals[i].first) / max(1., nodes_vals[i].second), {i, u, v}});
   return res.second;
 }
 pair<int, vector<pair<int, int>>> pv(int board)
