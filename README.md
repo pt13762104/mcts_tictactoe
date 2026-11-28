@@ -50,3 +50,18 @@ The first player won
 The second player won
 Draw
 ```
+
+update for 2025:
+
+* check commits (eg. pv, THRESH, etc).
+
+update for 2026:
+
+* only use one adjacency list
+* actually do diagonals on k-in-a-row
+* time-based (eg. 5-10s per move)
+
+features planned:
+
+* updating for every move in O(n)
+* more optimizations

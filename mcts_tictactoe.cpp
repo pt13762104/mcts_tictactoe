@@ -1,13 +1,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <ext/pb_ds/assoc_container.hpp>
 #include <iostream>
-#include <map>
 #include <random>
 #include <vector>
 using namespace std;
-using namespace __gnu_pbds;
 mt19937_64 rng(chrono::steady_clock::now().time_since_epoch().count());
 const uint64_t RANDOM = rng();
 #ifdef SZ
@@ -29,6 +26,7 @@ const int BSZ = (N * N + 3) / 4;
 struct TestBoard
 {
   unsigned char v[BSZ]{};
+  bool pl = 1;
   inline int get(int i, int j) const
   {
     i = i * N + j;
@@ -53,6 +51,11 @@ struct TestBoard
       if (v[i] != x.v[i])
         return 1;
     return 0;
+  }
+  void do_move(int i, int j)
+  {
+    set(i, j, pl);
+    pl ^= 1;
   }
 };
 bool check(const TestBoard &board, int player)
@@ -82,23 +85,31 @@ bool check(const TestBoard &board, int player)
       mxcnt = max(mxcnt, cnt);
     }
   }
-  cnt = 0;
-  for (int i = 0; i < N; i++)
+  for (int diff = 1 - N; diff < N; diff++)
   {
-    if (board.get(i, i) == player)
-      cnt++;
-    else
-      cnt = 0;
-    mxcnt = max(mxcnt, cnt);
+    cnt = 0;
+    for (int i = 0; i < N; i++)
+      if (i + diff >= 0 && i + diff < N)
+      {
+        if (board.get(i, i + diff) == player)
+          cnt++;
+        else
+          cnt = 0;
+        mxcnt = max(mxcnt, cnt);
+      }
   }
-  cnt = 0;
-  for (int i = 0; i < N; i++)
+  for (int sum = 0; sum < 2 * N - 1; sum++)
   {
-    if (board.get(i, N - i - 1) == player)
-      cnt++;
-    else
-      cnt = 0;
-    mxcnt = max(mxcnt, cnt);
+    cnt = 0;
+    for (int i = 0; i < N; i++)
+      if (sum - i >= 0 && sum - i < N)
+      {
+        if (board.get(i, sum - i) == player)
+          cnt++;
+        else
+          cnt = 0;
+        mxcnt = max(mxcnt, cnt);
+      }
   }
   return mxcnt >= thresh;
 }
@@ -148,43 +159,31 @@ int randgame(TestBoard board)
   while (status(board) == 2)
   {
     auto move2 = moves.back();
-    board.set(move2.first, move2.second, pl);
-    pl ^= 1;
+    board.do_move(move2.first, move2.second);
     moves.pop_back();
   }
   return status(board);
 }
-const int NW = 1 + N * N;
-vector<TestBoard> boards(NW);
-vector<vector<int>> adj(NW);
-vector<vector<pair<int, int>>> adj2(NW);
-vector<pair<double, double>> nodes_vals(NW);
-vector<bool> ck(NW);
+const int NW = N * N;
+vector<vector<tuple<int, int, int>>> adj(1);
+vector<pair<double, double>> nodes_vals(1);
+vector<bool> ck(1);
 int cur_id = 0, old_cur_id = 0;
-void init(int board_id)
+TestBoard curboard;
+void init(TestBoard board, int board_id)
 {
-  TestBoard board = boards[board_id];
+  if (adj[board_id].size())
+    return;
   vector<pair<int, int>> moves = gen(board);
-  int pl = side(board);
-  if (!ck[board_id])
-  {
-    for (auto &i : moves)
-    {
-      int last = board.get(i.first, i.second);
-      board.set(i.first, i.second, pl);
-      adj[board_id].push_back(++cur_id);
-      adj2[board_id].push_back(i);
-      boards[cur_id] = board;
-      board.set(i.first, i.second, last);
-    }
-    ck[board_id] = 1;
-  }
+  for (auto &[u, v] : moves)
+    adj[board_id].push_back({++cur_id, u, v});
 }
-int max_uctpos(int board_id)
+tuple<int, int, int> max_uctpos(int board_id)
 {
-  double max_uctval = -999999999;
+  double max_uctval = -1e9;
   vector<int> max_uctmoves;
-  for (auto &id : adj[board_id])
+  int index = 0;
+  for (auto &[id, u, v] : adj[board_id])
   {
     double uctval =
         (nodes_vals[id].second ? (nodes_vals[id].second - nodes_vals[id].first) /
@@ -194,45 +193,57 @@ int max_uctpos(int board_id)
     if (uctval > max_uctval)
     {
       max_uctval = uctval;
-      max_uctmoves = {id};
+      max_uctmoves = {index};
     }
     else if (uctval == max_uctval)
-      max_uctmoves.push_back(id);
+      max_uctmoves.push_back(index);
+    index++;
   }
-  return max_uctmoves[rng() % max_uctmoves.size()];
+  return adj[board_id][max_uctmoves[rng() % max_uctmoves.size()]];
 }
-pair<int, pair<int, int>> bestmove(int board)
+tuple<int, int, int> bestmove(int board)
 {
-  pair<double, pair<int, pair<int, int>>> res = {-1, {-1, {-1, -1}}};
-  for (auto &i : adj[board])
-    res = max(res, {(double)1 - nodes_vals[i].first / nodes_vals[i].second, {i, adj2[board][&i - &adj[board][0]]}});
+  pair<pair<int, double>, tuple<int, int, int>> res = {{-1, -1}, {}};
+  for (auto &[i, u, v] : adj[board])
+    res = max(res, {{nodes_vals[i].second, (double)1 - nodes_vals[i].first / nodes_vals[i].second}, {i, u, v}});
   return res.second;
 }
 pair<int, vector<pair<int, int>>> pv(int board)
 {
   vector<pair<int, int>> res;
-  while (ck[board])
+  auto tmpboard = curboard;
+  while (adj[board].size())
   {
-    auto [nb, move] = bestmove(board);
-    if (move == pair<int, int>{-1, -1})
-      break;
-    res.push_back(move);
-    board = nb;
+    auto [i, u, v] = bestmove(board);
+    res.push_back({u, v});
+    tmpboard.do_move(u, v);
+    board = i;
   }
-  return {status(boards[board]), res};
+  return {status(tmpboard), res};
 }
 void do_simulation(int board, int cntsims)
 {
+  auto tmpboard = curboard;
   vector<int> pos_stack;
-  while (ck[board])
+  while (adj[board].size())
   {
-    if (status(boards[board]) != 2)
-      break;
     pos_stack.push_back(board);
-    board = max_uctpos(board);
+    auto [u, v, w] = max_uctpos(board);
+    tmpboard.do_move(v, w);
+    board = u;
   }
-  init(board);
   pos_stack.push_back(board);
+  if (nodes_vals[board].second)
+  {
+    init(tmpboard, board);
+    if (adj[board].size())
+    {
+      auto [u, v, w] = max_uctpos(board);
+      tmpboard.do_move(v, w);
+      board = u;
+      pos_stack.push_back(board);
+    }
+  }
   if (pos_stack.size() - 1 > depth)
   {
     cout << "depth " << pos_stack.size() - 1 << " nps "
@@ -254,55 +265,53 @@ void do_simulation(int board, int cntsims)
       cout << (int)(log(((double)nodes_vals[pos_stack[0]].first /
                          (nodes_vals[pos_stack[0]].second -
                           nodes_vals[pos_stack[0]].first))) /
-                    log(1.5) * 100 * (side(boards[pos_stack[0]]) ? 1 : -1))
+                    log(1.5) * 100 * (curboard.pl ? 1 : -1))
            << endl;
     else
       cout << "#" << (stat ? 1 : -1) * (int)PV.size() << endl;
   }
   depth = max(depth, pos_stack.size() - 1);
-  int randres = randgame(boards[board]);
+  int randres = randgame(tmpboard);
+  auto pl = tmpboard.pl;
+  reverse(pos_stack.begin(), pos_stack.end());
   for (auto &i : pos_stack)
   {
     if (randres == 3)
       nodes_vals[i].first += 0.5;
-    else if (side(boards[i]) == randres)
+    else if (pl == randres)
       nodes_vals[i].first += 1;
     nodes_vals[i].second += 1;
+    pl ^= 1;
   }
 }
 int main()
 {
-  cin >> k;
-  TestBoard board;
+  int nmoves;
+  cin >> k >> nmoves;
   for (int i = 0; i < N; i++)
     for (int j = 0; j < N; j++)
-    {
-      char k;
-      cin >> k;
-      int val = (k == 'X' ? 1 : (k == '0' ? 0 : 2));
-      board.set(i, j, val);
-    }
+      curboard.set(i, j, 2);
+  for (int x = 0; x < nmoves; x++)
+  {
+    int u, v;
+    cin >> u >> v;
+    curboard.do_move(u, v);
+  }
   int id = 0;
-  boards[0] = board;
-  int pl = side(board);
-  while (status(board) == 2)
+  while (status(curboard) == 2)
   {
     depth = 0;
+    cntsims = 0;
     start = Clock.now();
-    init(id);
-    for (cntsims = 1; cntsims <= k; cntsims++)
+    while (chrono::duration_cast<chrono::nanoseconds>(Clock.now() - start).count() < k * 1e9)
     {
       adj.resize(adj.size() + NW);
-      adj2.resize(adj2.size() + NW);
       nodes_vals.resize(nodes_vals.size() + NW);
-      boards.resize(boards.size() + NW);
       ck.resize(ck.size() + NW);
-      do_simulation(id, cntsims);
-      adj.resize(cur_id + NW);
-      adj2.resize(cur_id + NW);
-      nodes_vals.resize(cur_id + NW);
-      boards.resize(cur_id + NW);
-      ck.resize(cur_id + NW);
+      do_simulation(id, ++cntsims);
+      ck.resize(cur_id + 1);
+      adj.resize(cur_id + 1);
+      nodes_vals.resize(cur_id + 1);
     }
     int nps =
         (double)(cur_id - old_cur_id) * 1.0e9 /
@@ -322,20 +331,21 @@ int main()
       cout << (int)(log(((double)nodes_vals[id].first /
                          (nodes_vals[id].second -
                           nodes_vals[id].first))) /
-                    log(1.5) * 100 * (side(boards[id]) ? 1 : -1))
+                    log(1.5) * 100 * (curboard.pl ? 1 : -1))
            << endl;
     else
       cout << "#" << (stat ? 1 : -1) * (int)PV.size() << endl;
     pair<int, int> move;
     cin >> move.first >> move.second;
     int cur_i = -1;
-    for (int i = 0; i < adj2[id].size(); i++)
-      if (move == adj2[id][i])
+    for (int i = 0; i < adj[id].size(); i++)
+      if (move == pair<int, int>{get<1>(adj[id][i]), get<2>(adj[id][i])})
         cur_i = i;
     if (cur_i != -1)
     {
-      id = adj[id][cur_i];
-      board = boards[id];
+      auto [u, v, w] = adj[id][cur_i];
+      curboard.do_move(v, w);
+      id = u;
     }
     else
     {
@@ -344,17 +354,11 @@ int main()
     }
     old_cur_id = cur_id;
   }
-  int res = status(board);
+  int res = status(curboard);
   if (res == 1)
-  {
     cout << "The first player won" << endl;
-  }
   else if (res == 0)
-  {
     cout << "The second player won" << endl;
-  }
   else
-  {
     cout << "Draw" << endl;
-  }
 }
